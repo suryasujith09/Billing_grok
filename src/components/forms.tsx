@@ -562,12 +562,10 @@ export function DeleteInvoiceButton({
   id,
   invoiceNo,
   returnPath = "/invoices",
-  renumberBillNumbers = false,
 }: {
   id: string;
   invoiceNo: string;
   returnPath?: string;
-  renumberBillNumbers?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const router = useRouter();
@@ -577,9 +575,7 @@ export function DeleteInvoiceButton({
       variant="danger"
       size="sm"
       onClick={async () => {
-        const renumberNote = renumberBillNumbers
-          ? " Remaining Bills of Supply for this financial year will be renumbered in sequence, and linked credit-note references will be updated."
-          : "";
+        const renumberNote = " Remaining invoices in this register for this financial year will be renumbered in sequence, and linked credit-note references will be updated.";
         if (!confirm(`Permanently delete invoice ${invoiceNo}, including its items, exchanges, and payments? Tagged items will return to stock.${renumberNote} This cannot be undone.`)) return;
         setPending(true);
         const result = await deleteInvoiceAction(id);

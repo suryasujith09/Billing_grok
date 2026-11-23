@@ -178,6 +178,7 @@ export default async function InvoicesPage({
                       >
                         View & Print
                       </Link>
+                      {session?.role === "admin" && inv.status === "FINAL" ? <Link href={`/invoices/${inv.id}/edit`} className="text-xs font-semibold text-royal hover:underline">Edit</Link> : null}
                       {session?.role === "admin" ? <DeleteInvoiceButton id={inv.id} invoiceNo={inv.invoiceNo} /> : null}
                       </span>
                     </td>

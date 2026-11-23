@@ -279,6 +279,7 @@ export function BillingDesk({
   const [discountInputMode, setDiscountInputMode] = useState<DiscountMode>("PERCENT");
   const [invoiceTotalInput, setInvoiceTotalInput] = useState("");
   const [items, setItems] = useState<Line[]>([]);
+  const [weightInputDrafts, setWeightInputDrafts] = useState<Record<string, string>>({});
   const [hsnCodes, setHsnCodes] = useState<HsnCode[]>([...DEFAULT_HSN_CODES]);
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [payments, setPayments] = useState<Pay[]>([
@@ -371,10 +372,14 @@ export function BillingDesk({
         if (patch.netWeight != null) {
           next.netWeight = Number(Math.max(0, next.netWeight).toFixed(3));
           next.grossWeight = Number((next.stoneWeight + next.netWeight).toFixed(3));
-        } else if (patch.grossWeight != null || patch.stoneWeight != null || patch.metal != null) {
+        } else if (patch.grossWeight != null) {
+          next.grossWeight = Number(Math.max(0, next.grossWeight).toFixed(3));
+          next.netWeight = Number(Math.max(0, next.grossWeight - next.stoneWeight).toFixed(3));
+        } else if (patch.stoneWeight != null) {
           next.stoneWeight = Number(Math.max(0, next.stoneWeight).toFixed(3));
-          next.grossWeight = Number(Math.max(next.stoneWeight, next.grossWeight).toFixed(3));
-          next.netWeight = Number((next.grossWeight - next.stoneWeight).toFixed(3));
+          next.grossWeight = Number((next.stoneWeight + next.netWeight).toFixed(3));
+        } else if (patch.metal != null) {
+          next.grossWeight = Number((next.stoneWeight + next.netWeight).toFixed(3));
         }
         const baseLine = unDiscountedLine(next, makingGstMode, invoiceType === "GST");
         const base = r2(baseLine.lineTotal);
@@ -388,6 +393,25 @@ export function BillingDesk({
         return next;
       }),
     );
+  }
+
+  function patchWeightInput(key: string, field: "grossWeight" | "stoneWeight" | "netWeight", raw: string) {
+    const draftKey = `${key}:${field}`;
+    setWeightInputDrafts((current) => ({ ...current, [draftKey]: raw }));
+    if (raw === "") {
+      patchLine(key, { [field]: 0 });
+      return;
+    }
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 0) patchLine(key, { [field]: value });
+  }
+
+  function finishWeightInput(key: string, field: "grossWeight" | "stoneWeight" | "netWeight") {
+    setWeightInputDrafts((current) => {
+      const next = { ...current };
+      delete next[`${key}:${field}`];
+      return next;
+    });
   }
 
   function rememberHsnCode(rawCode: string) {
@@ -1145,8 +1169,9 @@ export function BillingDesk({
                         type="number"
                         min="0"
                         step="0.001"
-                        value={item.grossWeight || ""}
-                        onChange={(e) => patchLine(item.key, { grossWeight: Number(e.target.value) })}
+                        value={weightInputDrafts[`${item.key}:grossWeight`] ?? (item.grossWeight || "")}
+                        onChange={(e) => patchWeightInput(item.key, "grossWeight", e.target.value)}
+                        onBlur={() => finishWeightInput(item.key, "grossWeight")}
                       />
                     </Field>
                     <Field label={item.metal === "DIAMOND" ? "LGD wt (ct)" : "Stone wt (g)"}>
@@ -1154,8 +1179,9 @@ export function BillingDesk({
                         type="number"
                         min="0"
                         step="0.001"
-                        value={item.stoneWeight || ""}
-                        onChange={(e) => patchLine(item.key, { stoneWeight: Number(e.target.value) })}
+                        value={weightInputDrafts[`${item.key}:stoneWeight`] ?? (item.stoneWeight || "")}
+                        onChange={(e) => patchWeightInput(item.key, "stoneWeight", e.target.value)}
+                        onBlur={() => finishWeightInput(item.key, "stoneWeight")}
                       />
                     </Field>
                     {!(item.pricingMode === "MRP" && (item.metal === "DIAMOND" || item.metal === "GOLD_PLATED")) ? <Field label={item.metal === "DIAMOND" ? "Net wt (ct)" : "Net wt (g)"}>
@@ -1163,8 +1189,9 @@ export function BillingDesk({
                         type="number"
                         min="0"
                         step="0.001"
-                        value={item.netWeight || ""}
-                        onChange={(e) => patchLine(item.key, { netWeight: Number(e.target.value) })}
+                        value={weightInputDrafts[`${item.key}:netWeight`] ?? (item.netWeight || "")}
+                        onChange={(e) => patchWeightInput(item.key, "netWeight", e.target.value)}
+                        onBlur={() => finishWeightInput(item.key, "netWeight")}
                       />
                     </Field> : null}
                     {!(item.pricingMode === "MRP" && (item.metal === "DIAMOND" || item.metal === "GOLD_PLATED")) ? <Field label={item.metal === "DIAMOND" ? "Rate / ct" : "Rate / g"}>

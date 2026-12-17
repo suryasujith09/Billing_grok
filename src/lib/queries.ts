@@ -35,6 +35,10 @@ export const getShop = cache(async function getShop() {
   return shop;
 });
 
+export const getCompanyProfiles = cache(async function getCompanyProfiles() {
+  return prisma.companyProfile.findMany({ orderBy: [{ id: "asc" }] });
+});
+
 export const getLatestRates = cache(async function getLatestRates() {
   const rows = await prisma.metalRate.findMany({
     orderBy: { effectiveFrom: "desc" },
@@ -186,7 +190,7 @@ export async function listInvoices(opts?: { q?: string; from?: Date; to?: Date; 
       orderBy: [{ date: "desc" }, { id: "desc" }],
       take: pageSize,
       skip: ((opts?.page ?? 1) - 1) * pageSize,
-      include: { items: { select: { id: true } } },
+      include: { items: { select: { id: true } }, companyProfile: { select: { name: true } } },
     }),
     prisma.invoice.count({ where }),
     prisma.invoice.aggregate({

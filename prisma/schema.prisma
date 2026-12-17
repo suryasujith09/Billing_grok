@@ -8,28 +8,56 @@ datasource db {
 }
 
 model Shop {
-  id            String @id @default("default")
-  name          String
-  logoUrl       String @default("")
-  legalName     String @default("")
-  address       String @default("")
-  city          String @default("")
-  state         String @default("")
-  stateCode     String @default("")
-  pincode       String @default("")
-  phone         String @default("")
-  email         String @default("")
-  gstin         String @default("")
-  pan           String @default("")
-  bankName      String @default("")
-  bankAccount   String @default("")
-  ifsc          String @default("")
-  invoicePrefix String @default("SGD")
-  nextInvoiceNo Int    @default(1)
+  id                 String @id @default("default")
+  name               String
+  logoUrl            String @default("")
+  legalName          String @default("")
+  address            String @default("")
+  city               String @default("")
+  state              String @default("")
+  stateCode          String @default("")
+  pincode            String @default("")
+  phone              String @default("")
+  email              String @default("")
+  gstin              String @default("")
+  pan                String @default("")
+  bankName           String @default("")
+  bankAccount        String @default("")
+  ifsc               String @default("")
+  invoicePrefix      String @default("SGD")
+  nextInvoiceNo      Int    @default(1)
   billOfSupplyPrefix String @default("BOS")
-  nextBillOfSupplyNo Int   @default(1)
-  makingGstMode String @default("SEPARATE_5")
-  terms         String @default("")
+  nextBillOfSupplyNo Int    @default(1)
+  makingGstMode      String @default("SEPARATE_5")
+  terms              String @default("")
+}
+
+model CompanyProfile {
+  id                 String    @id
+  name               String
+  legalName          String    @default("")
+  logoUrl            String    @default("")
+  address            String    @default("")
+  city               String    @default("")
+  state              String    @default("")
+  stateCode          String    @default("")
+  pincode            String    @default("")
+  phone              String    @default("")
+  email              String    @default("")
+  gstin              String    @default("")
+  pan                String    @default("")
+  bankName           String    @default("")
+  bankAccount        String    @default("")
+  ifsc               String    @default("")
+  invoicePrefix      String    @default("")
+  nextInvoiceNo      Int       @default(1)
+  billOfSupplyPrefix String    @default("")
+  nextBillOfSupplyNo Int       @default(1)
+  makingGstMode      String    @default("SEPARATE_5")
+  terms              String    @default("")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  invoices           Invoice[]
 }
 
 model MetalRate {
@@ -105,63 +133,82 @@ model Ornament {
 }
 
 model Invoice {
-  id                String                 @id @default(cuid())
-  invoiceNo         String                 @unique
-  invoiceType       String                 @default("GST")
-  billOfSupplyReason String                @default("")
-  date              DateTime               @default(now())
-  customerId        String?
-  customer          Customer?              @relation(fields: [customerId], references: [id])
-  customerName      String
-  customerPhone     String                 @default("")
-  customerAddr      String                 @default("")
-  customerPan       String                 @default("")
-  customerGstin     String                 @default("")
-  placeOfSupply     String                 @default("")
-  notes             String                 @default("")
-  goldValue         Decimal                @default(0)
-  makingAmount      Decimal                @default(0)
-  wastageAmount     Decimal                @default(0)
-  stoneAmount       Decimal                @default(0)
-  hallmarkAmount    Decimal                @default(0)
-  otherAmount       Decimal                @default(0)
-  taxable3          Decimal                @default(0)
-  taxable5          Decimal                @default(0)
-  cgst3             Decimal                @default(0)
-  sgst3             Decimal                @default(0)
-  cgst5             Decimal                @default(0)
-  sgst5             Decimal                @default(0)
-  roundOff          Decimal                @default(0)
-  grandTotal        Decimal                @default(0)
-  mrpTotal          Decimal                @default(0)
-  discountPercent   Decimal                @default(0)
-  discountAmount    Decimal                @default(0)
-  discountMode      String                 @default("PERCENT")
-  oldGoldValue      Decimal                @default(0)
-  netPayable        Decimal                @default(0)
-  paidAmount        Decimal                @default(0)
-  balanceAmount     Decimal                @default(0)
-  status            String                 @default("FINAL")
-  employeeId        String?
-  employeeCode      String                 @default("")
-  billerName        String                 @default("")
-  billerSignature   String                 @default("")
-  counterId         String?
-  counterNumber     String                 @default("")
-  counterName       String                 @default("")
-  employee          Employee?              @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  counter           Counter?               @relation(fields: [counterId], references: [id], onDelete: SetNull)
-  createdAt         DateTime               @default(now())
-  items             InvoiceItem[]
-  exchanges         OldGoldItem[]
-  payments          Payment[]
-  creditNotes       CreditNote[]
-  creditAdjustments CreditNoteAdjustment[]
+  id                 String                 @id @default(cuid())
+  invoiceNo          String                 @unique
+  companyProfileId   String                 @default("twinklestar")
+  companyProfile     CompanyProfile         @relation(fields: [companyProfileId], references: [id], onDelete: Restrict)
+  issuerName         String                 @default("")
+  issuerLegalName    String                 @default("")
+  issuerLogoUrl      String                 @default("")
+  issuerAddress      String                 @default("")
+  issuerCity         String                 @default("")
+  issuerState        String                 @default("")
+  issuerStateCode    String                 @default("")
+  issuerPincode      String                 @default("")
+  issuerPhone        String                 @default("")
+  issuerEmail        String                 @default("")
+  issuerGstin        String                 @default("")
+  issuerPan          String                 @default("")
+  issuerBankName     String                 @default("")
+  issuerBankAccount  String                 @default("")
+  issuerIfsc         String                 @default("")
+  issuerTerms        String                 @default("")
+  invoiceType        String                 @default("GST")
+  billOfSupplyReason String                 @default("")
+  date               DateTime               @default(now())
+  customerId         String?
+  customer           Customer?              @relation(fields: [customerId], references: [id])
+  customerName       String
+  customerPhone      String                 @default("")
+  customerAddr       String                 @default("")
+  customerPan        String                 @default("")
+  customerGstin      String                 @default("")
+  placeOfSupply      String                 @default("")
+  notes              String                 @default("")
+  goldValue          Decimal                @default(0)
+  makingAmount       Decimal                @default(0)
+  wastageAmount      Decimal                @default(0)
+  stoneAmount        Decimal                @default(0)
+  hallmarkAmount     Decimal                @default(0)
+  otherAmount        Decimal                @default(0)
+  taxable3           Decimal                @default(0)
+  taxable5           Decimal                @default(0)
+  cgst3              Decimal                @default(0)
+  sgst3              Decimal                @default(0)
+  cgst5              Decimal                @default(0)
+  sgst5              Decimal                @default(0)
+  roundOff           Decimal                @default(0)
+  grandTotal         Decimal                @default(0)
+  mrpTotal           Decimal                @default(0)
+  discountPercent    Decimal                @default(0)
+  discountAmount     Decimal                @default(0)
+  discountMode       String                 @default("PERCENT")
+  oldGoldValue       Decimal                @default(0)
+  netPayable         Decimal                @default(0)
+  paidAmount         Decimal                @default(0)
+  balanceAmount      Decimal                @default(0)
+  status             String                 @default("FINAL")
+  employeeId         String?
+  employeeCode       String                 @default("")
+  billerName         String                 @default("")
+  billerSignature    String                 @default("")
+  counterId          String?
+  counterNumber      String                 @default("")
+  counterName        String                 @default("")
+  employee           Employee?              @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  counter            Counter?               @relation(fields: [counterId], references: [id], onDelete: SetNull)
+  createdAt          DateTime               @default(now())
+  items              InvoiceItem[]
+  exchanges          OldGoldItem[]
+  payments           Payment[]
+  creditNotes        CreditNote[]
+  creditAdjustments  CreditNoteAdjustment[]
 
   @@index([customerId])
   @@index([employeeId, date])
   @@index([counterId, date])
   @@index([invoiceType, date])
+  @@index([companyProfileId, invoiceType, date])
 }
 
 model Employee {
@@ -349,39 +396,39 @@ model CreditNoteAdjustment {
 }
 
 model InvoiceItem {
-  id             String    @id @default(cuid())
-  invoice        Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  invoiceId      String
-  ornament       Ornament? @relation(fields: [ornamentId], references: [id])
-  ornamentId     String?
-  tagNo          String    @default("")
-  description    String
-  hsn            String    @default("7113")
-  huid           String    @default("")
-  metal          String
-  purity         String
-  category       String    @default("")
-  grossWeight    Decimal
-  stoneWeight    Decimal   @default(0)
-  netWeight      Decimal
-  ratePerGram    Decimal
-  goldValue      Decimal
-  makingType     String
-  makingValue    Decimal
-  makingAmount   Decimal
-  wastagePercent Decimal
-  wastageAmount  Decimal
-  stoneCharge    Decimal   @default(0)
-  hallmarkCharge Decimal   @default(0)
-  otherCharge    Decimal   @default(0)
-  pricingMode    String    @default("CALCULATED")
-  finalPrice     Decimal?
+  id              String    @id @default(cuid())
+  invoice         Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId       String
+  ornament        Ornament? @relation(fields: [ornamentId], references: [id])
+  ornamentId      String?
+  tagNo           String    @default("")
+  description     String
+  hsn             String    @default("7113")
+  huid            String    @default("")
+  metal           String
+  purity          String
+  category        String    @default("")
+  grossWeight     Decimal
+  stoneWeight     Decimal   @default(0)
+  netWeight       Decimal
+  ratePerGram     Decimal
+  goldValue       Decimal
+  makingType      String
+  makingValue     Decimal
+  makingAmount    Decimal
+  wastagePercent  Decimal
+  wastageAmount   Decimal
+  stoneCharge     Decimal   @default(0)
+  hallmarkCharge  Decimal   @default(0)
+  otherCharge     Decimal   @default(0)
+  pricingMode     String    @default("CALCULATED")
+  finalPrice      Decimal?
   discountPercent Decimal   @default(0)
   discountAmount  Decimal   @default(0)
   discountMode    String    @default("PERCENT")
-  taxable3       Decimal
-  taxable5       Decimal
-  lineTotal      Decimal
+  taxable3        Decimal
+  taxable5        Decimal
+  lineTotal       Decimal
 
   @@index([invoiceId])
   @@index([ornamentId])

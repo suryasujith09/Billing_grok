@@ -6,6 +6,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { PrinterSettingsForm } from "@/components/printer-settings-form";
 import { LabelDesigner } from "@/components/label-designer";
 import { SettingsTabs } from "@/components/settings-tabs";
+import Link from "next/link";
 
 export default async function SettingsPage() {
   const [shop, rates, printerSettings, templates] = await Promise.all([
@@ -69,6 +70,7 @@ export default async function SettingsPage() {
         printerSettingsView={<PrinterSettingsForm initialSettings={initialSettings} />}
         labelDesignerView={<LabelDesigner initialTemplates={templates} />}
       />
+      <p className="text-sm"><Link href="/settings/companies" className="font-semibold text-royal hover:underline">Manage invoice company profiles →</Link></p>
     </div>
   );
 }

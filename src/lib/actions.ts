@@ -19,7 +19,7 @@ import {
   type MakingType,
 } from "./invoice-calc";
 import { financialYear, num, padInvoice, r2 } from "./money";
-import { getLatestRates, getShop } from "./queries";
+import { getLatestRates } from "./queries";
 import { getSession } from "./session";
 
 import { generateUniqueTagId, isValidTagBarcode } from "./tag-generator";
@@ -68,13 +68,14 @@ function invoiceActionError(error: unknown, fallback: string): string {
   return message || fallback;
 }
 
-export async function getUnusedInvoiceSerialsAction(invoiceType: "GST" | "BILL_OF_SUPPLY"): Promise<number[]> {
+export async function getUnusedInvoiceSerialsAction(invoiceType: "GST" | "BILL_OF_SUPPLY", companyProfileId = "twinklestar"): Promise<number[]> {
   const session = await getSession();
   if (!session || (session.role !== "admin" && session.role !== "manager")) return [];
+  if (session.role !== "admin" && companyProfileId !== "twinklestar") return [];
 
   const fiscalYear = financialYear();
   const invoices = await prisma.invoice.findMany({
-    where: { invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
+    where: { companyProfileId, invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
     select: { invoiceNo: true },
   });
   const used = new Set(invoices.map((invoice) => invoiceSerialNumber(invoice.invoiceNo)).filter((n): n is number => n != null));
@@ -196,6 +197,7 @@ const paymentSchema = z.object({
 
 const invoiceSchema = z.object({
   invoiceNo: z.string().trim().max(16).optional().default(""),
+  companyProfileId: z.string().trim().min(1).optional().default("twinklestar"),
   billerNameOverride: z.string().trim().max(120).optional().default(""),
   invoiceType: z.enum(["GST", "BILL_OF_SUPPLY"]).optional().default("GST"),
   manualInvoiceSerial: z.preprocess(
@@ -288,34 +290,38 @@ export async function saveShopAction(
   formData: FormData,
 ): Promise<ActionState> {
   try {
+    const shopData = {
+      name: String(formData.get("name") ?? ""),
+      logoUrl: String(formData.get("logoUrl") ?? ""),
+      legalName: String(formData.get("legalName") ?? ""),
+      address: String(formData.get("address") ?? ""),
+      city: String(formData.get("city") ?? ""),
+      state: String(formData.get("state") ?? ""),
+      stateCode: String(formData.get("stateCode") ?? ""),
+      pincode: String(formData.get("pincode") ?? ""),
+      phone: String(formData.get("phone") ?? ""),
+      email: String(formData.get("email") ?? ""),
+      gstin: String(formData.get("gstin") ?? ""),
+      pan: String(formData.get("pan") ?? ""),
+      bankName: String(formData.get("bankName") ?? ""),
+      bankAccount: String(formData.get("bankAccount") ?? ""),
+      ifsc: String(formData.get("ifsc") ?? ""),
+      invoicePrefix: String(formData.get("invoicePrefix") ?? "SGD"),
+      billOfSupplyPrefix: String(formData.get("billOfSupplyPrefix") ?? "BOS"),
+      makingGstMode: String(formData.get("makingGstMode") ?? "SEPARATE_5"),
+      terms: String(formData.get("terms") ?? ""),
+    };
     await prisma.shop.upsert({
       where: { id: "default" },
-      update: {
-        name: String(formData.get("name") ?? ""),
-        logoUrl: String(formData.get("logoUrl") ?? ""),
-        legalName: String(formData.get("legalName") ?? ""),
-        address: String(formData.get("address") ?? ""),
-        city: String(formData.get("city") ?? ""),
-        state: String(formData.get("state") ?? ""),
-        stateCode: String(formData.get("stateCode") ?? ""),
-        pincode: String(formData.get("pincode") ?? ""),
-        phone: String(formData.get("phone") ?? ""),
-        email: String(formData.get("email") ?? ""),
-        gstin: String(formData.get("gstin") ?? ""),
-        pan: String(formData.get("pan") ?? ""),
-        bankName: String(formData.get("bankName") ?? ""),
-        bankAccount: String(formData.get("bankAccount") ?? ""),
-        ifsc: String(formData.get("ifsc") ?? ""),
-        invoicePrefix: String(formData.get("invoicePrefix") ?? "SGD"),
-        billOfSupplyPrefix: String(formData.get("billOfSupplyPrefix") ?? "BOS"),
-        makingGstMode: String(formData.get("makingGstMode") ?? "SEPARATE_5"),
-        terms: String(formData.get("terms") ?? ""),
-      },
+      update: shopData,
       create: {
         id: "default",
         name: String(formData.get("name") ?? "Surya Gold and Diamonds"),
       },
     });
+    const { name: shopNameForInvoice, ...companyProfileData } = shopData;
+    void shopNameForInvoice;
+    await prisma.companyProfile.updateMany({ where: { id: "twinklestar" }, data: companyProfileData });
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (error) {
@@ -854,6 +860,7 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
   const input = parsed.data;
   const session = await getSession();
   if (!session) return { ok: false, error: "Sign in before creating an invoice." };
+  if (session.role !== "admin" && input.companyProfileId !== "twinklestar") return { ok: false, error: "Only administrators can issue invoices for another company." };
   if (input.manualInvoiceSerial != null && session.role === "counter") {
     return { ok: false, error: "Only a manager or administrator can assign a manual invoice number." };
   }
@@ -862,8 +869,13 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
   if (session.employeeId && (!employee || employee.status !== "ACTIVE")) {
     return { ok: false, error: "Your employee account is inactive. Ask an administrator to restore access." };
   }
-  const shop = await getShop();
-  const mode = shop.makingGstMode as MakingGstMode;
+  const companyProfileId = session.role === "admin" ? input.companyProfileId : "twinklestar";
+  const companyProfile = await prisma.companyProfile.findUnique({ where: { id: companyProfileId } });
+  if (!companyProfile) return { ok: false, error: "Choose a valid invoice company in the billing form." };
+  if (!companyProfile.address || !companyProfile.state || (input.invoiceType === "GST" && !companyProfile.gstin)) {
+    return { ok: false, error: "Complete this company's address, state, and GSTIN in Settings → Invoice company profiles before issuing the invoice." };
+  }
+  const mode = companyProfile.makingGstMode as MakingGstMode;
   const includeGst = input.invoiceType === "GST";
 
   const computedItems = input.items.map((item) => {
@@ -923,11 +935,7 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
   void beforeRound;
   try {
     const invoice = await prisma.$transaction(async (tx) => {
-      const current = await tx.shop.upsert({
-        where: { id: "default" },
-        update: {},
-        create: { id: "default", name: "Surya Gold and Diamonds" },
-      });
+      const current = await tx.companyProfile.findUniqueOrThrow({ where: { id: companyProfileId } });
       const numberField = input.invoiceType === "GST" ? "nextInvoiceNo" : "nextBillOfSupplyNo";
       const prefix = input.invoiceType === "GST" ? current.invoicePrefix : current.billOfSupplyPrefix;
       const fy = financialYear();
@@ -935,7 +943,7 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
       if (invoiceSerial != null) {
         invoiceSerial = Math.trunc(invoiceSerial);
         const sameSerialBills = await tx.invoice.findMany({
-          where: { invoiceType: input.invoiceType, invoiceNo: { contains: `/${fy}/`, endsWith: padInvoice(invoiceSerial) } },
+          where: { companyProfileId, invoiceType: input.invoiceType, invoiceNo: { contains: `/${fy}/`, endsWith: padInvoice(invoiceSerial) } },
           select: { invoiceNo: true },
         });
         const serialConflict = sameSerialBills.find((row) => invoiceSerialNumber(row.invoiceNo) === invoiceSerial);
@@ -947,20 +955,20 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
         }
         const nextSerial = current[numberField];
         if (invoiceSerial >= nextSerial) {
-          await tx.shop.update({ where: { id: "default" }, data: { [numberField]: invoiceSerial + 1 } });
+          await tx.companyProfile.update({ where: { id: companyProfileId }, data: { [numberField]: invoiceSerial + 1 } });
         }
       } else {
         let allocated = false;
         for (let attempt = 0; attempt < 100; attempt += 1) {
-          const updatedShop = await tx.shop.update({
-            where: { id: "default" },
+          const updatedShop = await tx.companyProfile.update({
+            where: { id: companyProfileId },
             data: { [numberField]: { increment: 1 } },
           });
           invoiceSerial = updatedShop[numberField] - 1;
           const candidate = `${prefix}/${fy}/${padInvoice(invoiceSerial)}`;
           if (candidate.length > 16) throw new Error("The invoice number prefix makes the number longer than 16 characters. Shorten it in Settings.");
           const sameSerialBills = await tx.invoice.findMany({
-            where: { invoiceType: input.invoiceType, invoiceNo: { contains: `/${fy}/`, endsWith: padInvoice(invoiceSerial) } },
+            where: { companyProfileId, invoiceType: input.invoiceType, invoiceNo: { contains: `/${fy}/`, endsWith: padInvoice(invoiceSerial) } },
             select: { invoiceNo: true },
           });
           const serialConflict = sameSerialBills.some((row) => invoiceSerialNumber(row.invoiceNo) === invoiceSerial);
@@ -975,7 +983,7 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
       const invoiceDate = input.manualInvoiceSerial != null
         ? alignInvoiceDateBySerial(
             await tx.invoice.findMany({
-              where: { invoiceType: input.invoiceType, invoiceNo: { contains: `/${fy}/` } },
+              where: { companyProfileId, invoiceType: input.invoiceType, invoiceNo: { contains: `/${fy}/` } },
               select: { invoiceNo: true, date: true },
             }),
             invoiceSerial,
@@ -987,6 +995,23 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
       const created = await tx.invoice.create({
         data: {
           invoiceNo,
+          companyProfile: { connect: { id: companyProfileId } },
+          issuerName: current.name,
+          issuerLegalName: current.legalName,
+          issuerLogoUrl: current.logoUrl,
+          issuerAddress: current.address,
+          issuerCity: current.city,
+          issuerState: current.state,
+          issuerStateCode: current.stateCode,
+          issuerPincode: current.pincode,
+          issuerPhone: current.phone,
+          issuerEmail: current.email,
+          issuerGstin: current.gstin,
+          issuerPan: current.pan,
+          issuerBankName: current.bankName,
+          issuerBankAccount: current.bankAccount,
+          issuerIfsc: current.ifsc,
+          issuerTerms: current.terms,
           date: invoiceDate,
           invoiceType: input.invoiceType,
           billOfSupplyReason: input.invoiceType === "BILL_OF_SUPPLY" ? input.billOfSupplyReason.trim() : "",
@@ -1174,7 +1199,7 @@ export async function deleteInvoiceAction(id: string): Promise<ActionState> {
       const fiscalYear = invoiceFiscalYear(invoice.invoiceNo);
       if (fiscalYear) {
         const remainingBills = (await tx.invoice.findMany({
-          where: { invoiceType: invoice.invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
+          where: { companyProfileId: invoice.companyProfileId, invoiceType: invoice.invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
           select: { id: true, invoiceNo: true },
         }))
           .filter((row) => invoiceFiscalYear(row.invoiceNo) === fiscalYear && invoiceSerialNumber(row.invoiceNo) != null)
@@ -1208,12 +1233,12 @@ export async function deleteInvoiceAction(id: string): Promise<ActionState> {
         }
 
         const allBills = await tx.invoice.findMany({
-          where: { invoiceType: invoice.invoiceType },
+          where: { companyProfileId: invoice.companyProfileId, invoiceType: invoice.invoiceType },
           select: { invoiceNo: true },
         });
         const highestSerial = allBills.reduce((max, row) => Math.max(max, invoiceSerialNumber(row.invoiceNo) ?? 0), 0);
-        await tx.shop.updateMany({
-          where: { id: "default" },
+        await tx.companyProfile.update({
+          where: { id: invoice.companyProfileId },
           data: invoice.invoiceType === "GST" ? { nextInvoiceNo: highestSerial + 1 } : { nextBillOfSupplyNo: highestSerial + 1 },
         });
       }
@@ -1244,13 +1269,12 @@ export async function updateInvoiceAction(id: string, raw: unknown): Promise<Act
   const input = parsed.data;
 
   try {
-    const shop = await getShop();
-    const mode = shop.makingGstMode as MakingGstMode;
     const current = await prisma.invoice.findUnique({
       where: { id },
-      include: { payments: true },
+      include: { payments: true, companyProfile: true },
     });
     if (!current) throw new Error("Invoice not found");
+    const mode = current.companyProfile.makingGstMode as MakingGstMode;
     if (current.status !== "FINAL") throw new Error("Cancelled invoices cannot be edited.");
     if (input.invoiceType !== current.invoiceType) throw new Error("Invoice type cannot be changed after issue. Create a new invoice in the correct register.");
     if (input.manualInvoiceSerial != null) throw new Error("Invoice numbers cannot be changed after issue.");
@@ -1265,7 +1289,7 @@ export async function updateInvoiceAction(id: string, raw: unknown): Promise<Act
       const fiscalYear = invoiceYearSegment ?? financialYear(current.date);
       updatedInvoiceDate = alignInvoiceDateBySerial(
         await prisma.invoice.findMany({
-          where: { id: { not: id }, invoiceType: current.invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
+          where: { id: { not: id }, companyProfileId: current.companyProfileId, invoiceType: current.invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
           select: { invoiceNo: true, date: true },
         }),
         updatedSerial,
@@ -1277,6 +1301,7 @@ export async function updateInvoiceAction(id: string, raw: unknown): Promise<Act
       const sameSerialBills = await prisma.invoice.findMany({
         where: {
           id: { not: id },
+          companyProfileId: current.companyProfileId,
           invoiceType: current.invoiceType,
           ...(invoiceYearSegment ? { invoiceNo: { contains: `/${invoiceYearSegment}/`, endsWith: padInvoice(updatedSerial) } } : { invoiceNo: { endsWith: padInvoice(updatedSerial) } }),
         },
@@ -1356,7 +1381,7 @@ export async function updateInvoiceAction(id: string, raw: unknown): Promise<Act
           customerAddr: input.customerAddr,
           customerPan: input.customerPan,
           customerGstin: input.customerGstin,
-          placeOfSupply: input.placeOfSupply || shop.state,
+          placeOfSupply: input.placeOfSupply || current.companyProfile.state,
           notes: input.notes,
           ...dbTotals,
           mrpTotal: input.mrpTotal ?? num(current.mrpTotal),
@@ -1408,14 +1433,14 @@ export async function updateInvoiceAction(id: string, raw: unknown): Promise<Act
         await tx.creditNoteAdjustment.updateMany({ where: { invoiceId: id }, data: { invoiceNo: updatedInvoiceNo } });
         const fiscalYear = invoiceFiscalYear(updatedInvoiceNo) ?? financialYear(updatedInvoiceDate);
         const registerInvoices = await tx.invoice.findMany({
-          where: { invoiceType: current.invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
+          where: { companyProfileId: current.companyProfileId, invoiceType: current.invoiceType, invoiceNo: { contains: `/${fiscalYear}/` } },
           select: { invoiceNo: true },
         });
         const highestSerial = registerInvoices
           .filter((row) => invoiceFiscalYear(row.invoiceNo) === fiscalYear)
           .reduce((max, row) => Math.max(max, invoiceSerialNumber(row.invoiceNo) ?? 0), 0);
-        await tx.shop.updateMany({
-          where: { id: "default" },
+        await tx.companyProfile.update({
+          where: { id: current.companyProfileId },
           data: current.invoiceType === "GST" ? { nextInvoiceNo: highestSerial + 1 } : { nextBillOfSupplyNo: highestSerial + 1 },
         });
       }

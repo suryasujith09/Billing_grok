@@ -192,6 +192,8 @@ export function BillingDesk({
   biller,
   canManageInvoiceNumbers,
   canOverrideBillerName,
+  companyProfiles,
+  canSelectCompany,
 }: {
   rates: RateRow[];
   stockItems: StockItem[];
@@ -201,6 +203,8 @@ export function BillingDesk({
   biller: { name: string; code: string; counter: string };
   canManageInvoiceNumbers: boolean;
   canOverrideBillerName: boolean;
+  companyProfiles: Array<{ id: string; name: string; gstin: string; state: string; makingGstMode: MakingGstMode }>;
+  canSelectCompany: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -269,6 +273,9 @@ export function BillingDesk({
   const [notes, setNotes] = useState("");
   const [billerNameOverride, setBillerNameOverride] = useState(biller.name);
   const [invoiceType, setInvoiceType] = useState<"GST" | "BILL_OF_SUPPLY">("GST");
+  const [companyProfileId, setCompanyProfileId] = useState("twinklestar");
+  const activeCompany = companyProfiles.find((profile) => profile.id === companyProfileId) ?? companyProfiles[0];
+  const activeMakingGstMode = (activeCompany?.makingGstMode ?? makingGstMode) as MakingGstMode;
   const [billOfSupplyReason, setBillOfSupplyReason] = useState("");
   const [numberingMode, setNumberingMode] = useState<"AUTO" | "MANUAL">("AUTO");
   const [manualInvoiceSerial, setManualInvoiceSerial] = useState("");
@@ -291,12 +298,12 @@ export function BillingDesk({
       return;
     }
     let active = true;
-    getUnusedInvoiceSerialsAction(invoiceType)
+    getUnusedInvoiceSerialsAction(invoiceType, companyProfileId)
       .then((serials) => { if (active) setUnusedInvoiceSerials(serials); })
       .catch(() => { if (active) setUnusedInvoiceSerials([]); })
       .finally(() => { if (active) setLoadingInvoiceSerials(false); });
     return () => { active = false; };
-  }, [canManageInvoiceNumbers, numberingMode, invoiceType]);
+  }, [canManageInvoiceNumbers, numberingMode, invoiceType, companyProfileId]);
 
   function loadSavedHsnCodes() {
     try {
@@ -316,7 +323,7 @@ export function BillingDesk({
   const computed = useMemo(() => {
     const lines = items.map((item) => ({
       item,
-      calc: pricedLine(item, makingGstMode, invoiceType === "GST"),
+      calc: pricedLine(item, activeMakingGstMode, invoiceType === "GST"),
     }));
     const olds = exchanges.map((ex) => ({
       ...ex,
@@ -358,7 +365,7 @@ export function BillingDesk({
       discountAmount: afterDiscount.discountAmount,
       productDiscountAmount,
     };
-  }, [items, exchanges, payments, makingGstMode, mrpTotalInput, discountInput, discountInputMode, invoiceTotalInput, invoiceType]);
+  }, [items, exchanges, payments, activeMakingGstMode, mrpTotalInput, discountInput, discountInputMode, invoiceTotalInput, invoiceType]);
 
   function patchLine(key: string, patch: Partial<Line>) {
     setItems((current) =>
@@ -381,7 +388,7 @@ export function BillingDesk({
         } else if (patch.metal != null) {
           next.grossWeight = Number((next.stoneWeight + next.netWeight).toFixed(3));
         }
-        const baseLine = unDiscountedLine(next, makingGstMode, invoiceType === "GST");
+        const baseLine = unDiscountedLine(next, activeMakingGstMode, invoiceType === "GST");
         const base = r2(baseLine.lineTotal);
         if (next.discountMode === "AMOUNT") {
           next.discountAmount = r2(Math.min(base, Math.max(0, next.discountAmount)));
@@ -429,7 +436,7 @@ export function BillingDesk({
   function patchLineDiscount(key: string, discountMode: DiscountMode, rawValue: string) {
     const item = items.find((row) => row.key === key);
     if (!item) return;
-    const baseLine = unDiscountedLine(item, makingGstMode, invoiceType === "GST");
+    const baseLine = unDiscountedLine(item, activeMakingGstMode, invoiceType === "GST");
     const base = r2(baseLine.lineTotal);
     const value = Math.max(0, Number(rawValue) || 0);
     const discountAmount = r2(Math.min(base, discountMode === "AMOUNT" ? value : base * Math.min(100, value) / 100));
@@ -439,7 +446,7 @@ export function BillingDesk({
   }
 
   function changePricingMode(item: Line, pricingMode: Line["pricingMode"]) {
-    const calculated = unDiscountedLine(item, makingGstMode).lineTotal;
+    const calculated = unDiscountedLine(item, activeMakingGstMode).lineTotal;
     patchLine(item.key, {
       pricingMode,
       finalPrice: pricingMode === "MRP" ? (item.mrp ?? calculated) : pricingMode === "MANUAL" ? calculated : null,
@@ -725,6 +732,7 @@ export function BillingDesk({
     startTransition(async () => {
       const result = await createInvoiceAction({
         invoiceType,
+        companyProfileId: canSelectCompany ? companyProfileId : "twinklestar",
         billerNameOverride: canOverrideBillerName ? billerNameOverride : "",
         billOfSupplyReason,
         manualInvoiceSerial: numberingMode === "MANUAL" ? Number(manualInvoiceSerial) : null,
@@ -734,7 +742,7 @@ export function BillingDesk({
         customerAddr,
         customerPan,
         customerGstin,
-        placeOfSupply,
+        placeOfSupply: activeCompany?.state || placeOfSupply,
         notes,
         mrpTotal: computed.mrpTotal,
         discountPercent: computed.discountPercent,
@@ -812,6 +820,11 @@ export function BillingDesk({
         <Card>
           <h2 className="font-display text-xl">Invoice type and number</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {canSelectCompany ? <Field label="Invoice for company" hint="Company details and invoice serials are saved separately for each business.">
+              <Select value={companyProfileId} onChange={(event) => { setCompanyProfileId(event.target.value); setManualInvoiceSerial(""); setLoadingInvoiceSerials(numberingMode === "MANUAL"); }}>
+                {companyProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}{profile.gstin ? ` · ${profile.gstin}` : " · Details needed"}</option>)}
+              </Select>
+            </Field> : null}
             <Field label="Invoice type">
               <Select value={invoiceType} onChange={(event) => { setInvoiceType(event.target.value as "GST" | "BILL_OF_SUPPLY"); setManualInvoiceSerial(""); setLoadingInvoiceSerials(canManageInvoiceNumbers && numberingMode === "MANUAL"); }}>
                 <option value="GST">With GST · Tax Invoice</option>
@@ -1447,7 +1460,7 @@ export function BillingDesk({
           <p className="mt-4 text-xs leading-relaxed text-stone">{amountInWords(computed.totals.netPayable)}</p>
           <p className="mt-2 text-[11px] text-stone">{invoiceType === "GST" ? "GST is calculated on the full taxable amount first. Product and bill discounts are then deducted from the total." : "No GST is added to a Bill of Supply. Enter the final bill value directly."}</p>
           {invoiceType === "GST" ? <p className="mt-2 text-[11px] text-stone">
-            Gold and silver use 3% GST on the full calculated value. MRP items add 3% GST to MRP. Other calculated materials: {makingGstMode === "SEPARATE_5" ? "3% on base + 5% on making" : "3% on full value"}.
+            Gold and silver use 3% GST on the full calculated value. MRP items add 3% GST to MRP. Other calculated materials: {activeMakingGstMode === "SEPARATE_5" ? "3% on base + 5% on making" : "3% on full value"}.
           </p> : null}
         </Card>
 

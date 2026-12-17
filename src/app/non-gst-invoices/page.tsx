@@ -138,7 +138,7 @@ export default async function InvoicesPage({
                       {formatDate(inv.date)}
                     </td>
                     <td className="px-5 py-3.5 font-medium tabular text-ink">
-                      {inv.invoiceNo}
+                      {inv.invoiceNo}<span className="mt-1 block text-[10px] font-normal text-stone">{inv.companyProfile.name}</span>
                     </td>
                     <td className="px-5 py-3.5">
                       <p className="font-medium text-ink">{inv.customerName}</p>

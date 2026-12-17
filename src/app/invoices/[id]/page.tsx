@@ -23,7 +23,26 @@ export default async function InvoiceDetailPage({
   // Prisma Decimal instances cannot cross the Server/Client Component boundary.
   // JSON serialization converts Decimal values to strings and Date values to ISO strings.
   const invoiceForClient = JSON.parse(JSON.stringify(invoice));
-  const shopForClient = JSON.parse(JSON.stringify(shop));
+  const savedShop = JSON.parse(JSON.stringify(shop));
+  const shopForClient = {
+    ...savedShop,
+    name: invoice.issuerName || savedShop.name,
+    legalName: invoice.issuerLegalName || savedShop.legalName,
+    logoUrl: invoice.issuerLogoUrl || savedShop.logoUrl,
+    address: invoice.issuerAddress || savedShop.address,
+    city: invoice.issuerCity || savedShop.city,
+    state: invoice.issuerState || savedShop.state,
+    stateCode: invoice.issuerStateCode || savedShop.stateCode,
+    pincode: invoice.issuerPincode || savedShop.pincode,
+    phone: invoice.issuerPhone || savedShop.phone,
+    email: invoice.issuerEmail || savedShop.email,
+    gstin: invoice.issuerGstin || savedShop.gstin,
+    pan: invoice.issuerPan || savedShop.pan,
+    bankName: invoice.issuerBankName || savedShop.bankName,
+    bankAccount: invoice.issuerBankAccount || savedShop.bankAccount,
+    ifsc: invoice.issuerIfsc || savedShop.ifsc,
+    terms: invoice.issuerTerms || savedShop.terms,
+  };
 
   const balance = num(invoice.balanceAmount);
 

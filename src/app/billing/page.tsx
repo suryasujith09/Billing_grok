@@ -1,4 +1,4 @@
-import { getLatestRates, getShop, listOrnaments } from "@/lib/queries";
+import { getCompanyProfiles, getLatestRates, getShop, listOrnaments } from "@/lib/queries";
 import { BillingDesk } from "@/components/billing-desk";
 import { PageHeader } from "@/components/ui";
 import { num } from "@/lib/money";
@@ -10,11 +10,12 @@ import { connection } from "next/server";
 
 export default async function BillingPage() {
   await connection();
-  const [shop, rates, stock, session] = await Promise.all([
+  const [shop, rates, stock, session, companyProfiles] = await Promise.all([
     getShop(),
     getLatestRates(),
     listOrnaments({ status: "IN_STOCK", page: 1 }),
     getSession(),
+    getCompanyProfiles(),
   ]);
   const employee = session?.employeeId ? await prisma.employee.findUnique({ where: { id: session.employeeId }, include: { counter: true } }) : null;
   const rateRows = rates.map((r) => ({
@@ -66,6 +67,8 @@ export default async function BillingPage() {
         biller={employee ? { name: employee.name, code: employee.employeeCode, counter: employee.counter?.number ?? "" } : { name: session?.username ?? "", code: session?.role === "admin" ? "ADMIN" : "COUNTER", counter: "" }}
         canManageInvoiceNumbers={session?.role === "admin" || session?.role === "manager"}
         canOverrideBillerName={session?.role === "admin"}
+        companyProfiles={companyProfiles.map((company) => ({ id: company.id, name: company.name, gstin: company.gstin, state: company.state, makingGstMode: company.makingGstMode as MakingGstMode }))}
+        canSelectCompany={session?.role === "admin"}
       />
     </div>
   );

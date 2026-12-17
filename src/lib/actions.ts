@@ -68,10 +68,10 @@ function invoiceActionError(error: unknown, fallback: string): string {
   return message || fallback;
 }
 
-export async function getUnusedInvoiceSerialsAction(invoiceType: "GST" | "BILL_OF_SUPPLY", companyProfileId = "twinklestar"): Promise<number[]> {
+export async function getUnusedInvoiceSerialsAction(invoiceType: "GST" | "BILL_OF_SUPPLY", companyProfileId = "surya-gold-diamonds"): Promise<number[]> {
   const session = await getSession();
   if (!session || (session.role !== "admin" && session.role !== "manager")) return [];
-  if (session.role !== "admin" && companyProfileId !== "twinklestar") return [];
+  if (session.role !== "admin" && companyProfileId !== "surya-gold-diamonds") return [];
 
   const fiscalYear = financialYear();
   const invoices = await prisma.invoice.findMany({
@@ -197,7 +197,7 @@ const paymentSchema = z.object({
 
 const invoiceSchema = z.object({
   invoiceNo: z.string().trim().max(16).optional().default(""),
-  companyProfileId: z.string().trim().min(1).optional().default("twinklestar"),
+  companyProfileId: z.string().trim().min(1).optional().default("surya-gold-diamonds"),
   billerNameOverride: z.string().trim().max(120).optional().default(""),
   invoiceType: z.enum(["GST", "BILL_OF_SUPPLY"]).optional().default("GST"),
   manualInvoiceSerial: z.preprocess(
@@ -319,9 +319,7 @@ export async function saveShopAction(
         name: String(formData.get("name") ?? "Surya Gold and Diamonds"),
       },
     });
-    const { name: shopNameForInvoice, ...companyProfileData } = shopData;
-    void shopNameForInvoice;
-    await prisma.companyProfile.updateMany({ where: { id: "twinklestar" }, data: companyProfileData });
+    await prisma.companyProfile.updateMany({ where: { id: "surya-gold-diamonds" }, data: shopData });
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (error) {
@@ -860,7 +858,7 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
   const input = parsed.data;
   const session = await getSession();
   if (!session) return { ok: false, error: "Sign in before creating an invoice." };
-  if (session.role !== "admin" && input.companyProfileId !== "twinklestar") return { ok: false, error: "Only administrators can issue invoices for another company." };
+  if (session.role !== "admin" && input.companyProfileId !== "surya-gold-diamonds") return { ok: false, error: "Only administrators can issue invoices for another company." };
   if (input.manualInvoiceSerial != null && session.role === "counter") {
     return { ok: false, error: "Only a manager or administrator can assign a manual invoice number." };
   }
@@ -869,7 +867,7 @@ export async function createInvoiceAction(raw: unknown): Promise<ActionState> {
   if (session.employeeId && (!employee || employee.status !== "ACTIVE")) {
     return { ok: false, error: "Your employee account is inactive. Ask an administrator to restore access." };
   }
-  const companyProfileId = session.role === "admin" ? input.companyProfileId : "twinklestar";
+  const companyProfileId = session.role === "admin" ? input.companyProfileId : "surya-gold-diamonds";
   const companyProfile = await prisma.companyProfile.findUnique({ where: { id: companyProfileId } });
   if (!companyProfile) return { ok: false, error: "Choose a valid invoice company in the billing form." };
   if (!companyProfile.address || !companyProfile.state || (input.invoiceType === "GST" && !companyProfile.gstin)) {

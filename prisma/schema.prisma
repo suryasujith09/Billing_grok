@@ -135,7 +135,7 @@ model Ornament {
 model Invoice {
   id                 String                 @id @default(cuid())
   invoiceNo          String                 @unique
-  companyProfileId   String                 @default("twinklestar")
+  companyProfileId   String                 @default("surya-gold-diamonds")
   companyProfile     CompanyProfile         @relation(fields: [companyProfileId], references: [id], onDelete: Restrict)
   issuerName         String                 @default("")
   issuerLegalName    String                 @default("")

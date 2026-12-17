@@ -273,7 +273,7 @@ export function BillingDesk({
   const [notes, setNotes] = useState("");
   const [billerNameOverride, setBillerNameOverride] = useState(biller.name);
   const [invoiceType, setInvoiceType] = useState<"GST" | "BILL_OF_SUPPLY">("GST");
-  const [companyProfileId, setCompanyProfileId] = useState("twinklestar");
+  const [companyProfileId, setCompanyProfileId] = useState("surya-gold-diamonds");
   const activeCompany = companyProfiles.find((profile) => profile.id === companyProfileId) ?? companyProfiles[0];
   const activeMakingGstMode = (activeCompany?.makingGstMode ?? makingGstMode) as MakingGstMode;
   const [billOfSupplyReason, setBillOfSupplyReason] = useState("");
@@ -732,7 +732,7 @@ export function BillingDesk({
     startTransition(async () => {
       const result = await createInvoiceAction({
         invoiceType,
-        companyProfileId: canSelectCompany ? companyProfileId : "twinklestar",
+        companyProfileId: canSelectCompany ? companyProfileId : "surya-gold-diamonds",
         billerNameOverride: canOverrideBillerName ? billerNameOverride : "",
         billOfSupplyReason,
         manualInvoiceSerial: numberingMode === "MANUAL" ? Number(manualInvoiceSerial) : null,

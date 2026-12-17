@@ -10,7 +10,7 @@ export async function saveCompanyProfileAction(_prev: CompanyProfileActionState,
   const session = await getSession();
   if (session?.role !== "admin") return { ok: false, error: "Administrator access is required to update invoice company details." };
   const id = String(formData.get("id") ?? "");
-  if (!["twinklestar", "surya-security-services", "surya-tax-filing"].includes(id)) return { ok: false, error: "Select a valid company profile." };
+  if (!["twinklestar", "surya-gold-diamonds", "surya-security-services", "surya-tax-filing"].includes(id)) return { ok: false, error: "Select a valid company profile." };
   const invoicePrefix = String(formData.get("invoicePrefix") ?? "").trim().toUpperCase();
   const billOfSupplyPrefix = String(formData.get("billOfSupplyPrefix") ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9]{1,3}$/.test(invoicePrefix) || !/^[A-Z0-9]{1,3}$/.test(billOfSupplyPrefix)) {
